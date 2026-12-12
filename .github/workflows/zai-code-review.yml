@@ -1,4 +1,4 @@
-name: GLM 5.2 PR Review
+name: GoodPrompt PR Review
 
 on:
   pull_request_target:
@@ -15,29 +15,28 @@ permissions:
 
 jobs:
   review:
-    name: Review PR with GLM 5.2
+    name: Review PR with GoodPrompt
     # A ZAI_REVIEW_RUNNER repository variable (e.g. truenas) moves the review
     # to self-hosted runners with that label; unset, GitHub hosts it.
     runs-on: ${{ vars.ZAI_REVIEW_RUNNER || 'ubuntu-latest' }}
-    if: ${{ github.event.pull_request.draft == false }}
+    if: ${{ github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository }}
     env:
-      ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+      ZAI_API_KEY: ${{ secrets.GOODPROMPT_API_KEY }}
     steps:
-      - name: Z.ai Code Review
+      - name: GoodPrompt Code Review
         if: ${{ env.ZAI_API_KEY != '' }}
-        uses: L-K-M/zai-code-review@13a9ddba4ff2e2086dbd91af184f74dee6587c17
+        uses: L-K-M/zai-code-review@e0c11ca1ac9ed723dffe956e29fd412bb01308b0
         with:
           ZAI_API_KEY: ${{ env.ZAI_API_KEY }}
-          # Xiaomi MiMo reviews the chunks Z.ai still fails on (rate limits,
-          # outages). An empty MIMO_API_KEY secret disables the fallback.
-          FALLBACK_API_KEY: ${{ secrets.MIMO_API_KEY }}
-          FALLBACK_API_URL: https://token-plan-sgp.xiaomimimo.com/v1/chat/completions
-          FALLBACK_MODEL: mimo-v2.6-pro
-          ZAI_MODEL: glm-5.2
-          ZAI_MODEL_FAST: glm-5.3-flash
-          ZAI_REVIEWER_NAME: GLM 5.2 Code Review
+          # Owner-approved GoodPrompt receives PR diffs and this gateway key.
+          # Verified at e0c11ca1: ZAI_API_URL is the primary HTTPS endpoint.
+          # Recheck input behavior before changing the action pin or URL.
+          ZAI_API_URL: https://prompt.pyramid-deliveries.ch/v1/chat/completions
+          ZAI_MODEL: review-deep
+          ZAI_MODEL_FAST: review-initial
+          ZAI_REVIEWER_NAME: GoodPrompt Code Review
           GITHUB_TOKEN: ${{ github.token }}
 
-      - name: Skip when Z.ai API key is unavailable
+      - name: Skip when GoodPrompt key is unavailable
         if: ${{ env.ZAI_API_KEY == '' }}
-        run: echo "Skipping Z.ai review because ZAI_API_KEY is not configured."
+        run: echo "::warning title=GoodPrompt review skipped::GOODPROMPT_API_KEY is not configured; automated review is disabled for this PR."
