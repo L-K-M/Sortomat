@@ -25,15 +25,16 @@ jobs:
     steps:
       - name: GoodPrompt Code Review
         if: ${{ env.ZAI_API_KEY != '' }}
-        uses: L-K-M/zai-code-review@e0c11ca1ac9ed723dffe956e29fd412bb01308b0
+        uses: L-K-M/zai-code-review@9a678e2433169a4dbed43cd7970032504bd16a4c
         with:
           ZAI_API_KEY: ${{ env.ZAI_API_KEY }}
           # Owner-approved GoodPrompt receives PR diffs and this gateway key.
-          # Verified at e0c11ca1: ZAI_API_URL is the primary HTTPS endpoint.
+          # Verified at 9a678e24: ZAI_API_URL is the primary HTTPS endpoint.
           # Recheck input behavior before changing the action pin or URL.
           ZAI_API_URL: https://prompt.pyramid-deliveries.ch/v1/chat/completions
           ZAI_MODEL: review-deep
           ZAI_MODEL_FAST: review-initial
+          ZAI_STREAM_FAST: 'false'
           ZAI_REVIEWER_NAME: GoodPrompt Code Review
           GITHUB_TOKEN: ${{ github.token }}
 
