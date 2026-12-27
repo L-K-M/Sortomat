@@ -1,17 +1,24 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag on main with no release yet
+        required: true
+        type: string
   push:
     tags: ['v*']        # e.g. v1.2.0
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 permissions:
   contents: write       # needed to create the GitHub Release
 
 env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
   PROJECT: Sortomat.xcodeproj
   SCHEME: Sortomat
   APP_NAME: Sortomat
@@ -19,14 +26,31 @@ env:
 jobs:
   test:
     name: Test before publishing
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          xcode-version: '16.2'
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select the exact release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          revision=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          git merge-base --is-ancestor "$revision" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$revision" = "$(git rev-parse HEAD)"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+          git checkout --detach "$revision"
+          grep -Fq "MARKETING_VERSION = ${RELEASE_TAG#v};" "$PROJECT/project.pbxproj"
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          xcode-version: '26.6'
       - name: Install xcbeautify
         run: brew install xcbeautify
       # A v* tag can land on any commit — including one CI never saw. The in-app
@@ -43,7 +67,7 @@ jobs:
 
   release:
     name: Build & publish
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 60
     needs: test
     # Signing/notarization turns on automatically when the org secrets exist;
@@ -51,18 +75,35 @@ jobs:
     env:
       HAS_SIGNING: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' && secrets.AC_API_KEY_BASE64 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select the exact release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          revision=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          git merge-base --is-ancestor "$revision" origin/main
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$revision" = "$(git rev-parse HEAD)"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+          git checkout --detach "$revision"
+          grep -Fq "MARKETING_VERSION = ${RELEASE_TAG#v};" "$PROJECT/project.pbxproj"
 
       - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
-          xcode-version: '16.2'
+          xcode-version: '26.6'
 
       - name: Install tooling
         run: brew install xcbeautify create-dmg
 
       - name: Version from tag
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+        run: echo "VERSION=${RELEASE_TAG#v}" >> "$GITHUB_ENV"
 
       - name: Build (Release, unsigned)
         run: |
@@ -91,7 +132,11 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           echo "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$DEVELOPER_ID_P12_PASSWORD" -T /usr/bin/codesign
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          keychains=()
+          while IFS= read -r item; do
+            keychains+=("$item")
+          done < <(security list-keychains -d user | sed -E 's/^[[:space:]]*"//;s/"$//')
+          security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
 
       - name: Sign, notarize & staple
@@ -145,13 +190,15 @@ jobs:
 
       - name: Publish GitHub Release (signed)
         if: env.HAS_SIGNING == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          overwrite_files: false
           name: ${{ env.APP_NAME }} ${{ env.VERSION }}
           # A pre-release tag (v1.2.0-beta.1) must not become the repo's
           # "latest" release: the in-app UpdateChecker (stable-only) would
           # offer it to every user.
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           files: |
             ${{ env.DMG }}
             ${{ env.ZIP }}
@@ -162,10 +209,12 @@ jobs:
 
       - name: Publish GitHub Release (unsigned)
         if: env.HAS_SIGNING != 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          overwrite_files: false
           name: ${{ env.APP_NAME }} ${{ env.VERSION }}
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.RELEASE_TAG, '-') }}
           files: |
             ${{ env.DMG }}
             ${{ env.ZIP }}
