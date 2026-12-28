@@ -1,9 +1,13 @@
 # CI/CD
 
-Sortomat is a Swift/Xcode macOS app. CI builds and tests the app on every
-change, and the release workflow builds a `.app`, packages it as a `.zip` and
+Sortomat is a Swift/Xcode macOS app. CI builds and tests the app, and the
+release workflow builds a `.app`, packages it as a `.zip` and
 `.dmg`, and publishes a GitHub Release. Releases are **notarized automatically
 when the signing secrets are present**, and ad-hoc signed (unsigned) otherwise.
+
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ci.yml --ref <branch>`). On pull requests and
+pushes to `main` they are skipped.
 
 ## Workflows
 
