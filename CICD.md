@@ -13,15 +13,15 @@ pushes to `main` they are skipped.
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `.github/workflows/ci.yml` | Pull requests and pushes to `main` / `claude/**` | Build and test with a pinned Xcode toolchain. |
+| `.github/workflows/ci.yml` | Manual dispatch; skipped on pull requests and pushes to `main` / `claude/**` | Build and test with a pinned Xcode toolchain. |
 | `.github/workflows/release.yml` | Pushing a `v*` tag (e.g. `v1.2.0`) | Test, build, (optionally sign + notarize), package `.zip` + `.dmg`, publish a GitHub Release. |
 
 ## Continuous integration (`ci.yml`)
 
-Runs a single **Build & Test** job on `macos-14`. In-progress runs for the same
+Runs a single **Build & Test** job on `macos-26`. In-progress runs for the same
 ref are cancelled when a new commit is pushed.
 
-- Selects **Xcode 16.2** via `maxim-lobanov/setup-xcode` — pinned so a
+- Selects **Xcode 26.6** via `maxim-lobanov/setup-xcode` — pinned so a
   runner-image bump can't silently change the toolchain.
 - Installs `xcbeautify` for readable logs.
 - Runs `xcodebuild clean test` against the `Sortomat` scheme with

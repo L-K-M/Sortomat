@@ -1,6 +1,6 @@
 # CI/CD (detailed)
 
-Two GitHub Actions workflows, both on `macos-14` with Xcode pinned to **16.2**.
+Two GitHub Actions workflows, both on `macos-26` with Xcode pinned to **26.6**.
 Sortomat has **no third-party dependencies**, so nothing is resolved or vendored
 on the runner.
 
