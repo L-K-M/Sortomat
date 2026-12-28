@@ -131,3 +131,11 @@ Sortomat.app/Contents/MacOS/Sortomat undo         # reverse the most recent batc
 - **Don't** add third-party dependencies; prefer system frameworks.
 - **Don't** send file contents when a rule is metadata-only, and don't bypass the
   ledger/journal/preview safety layers.
+
+## Mac checks on GitHub
+
+GitHub has few Mac machines, so its Mac jobs run only for releases and when
+started by hand: `gh workflow run ci.yml --ref <branch>`. On pull requests
+they are skipped. After changing code that only a Mac can build, run the build
+and the tests on a Mac before merging, or start the job by hand and wait for
+it.

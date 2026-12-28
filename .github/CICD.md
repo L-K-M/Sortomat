@@ -4,6 +4,10 @@ Two GitHub Actions workflows, both on `macos-14` with Xcode pinned to **16.2**.
 Sortomat has **no third-party dependencies**, so nothing is resolved or vendored
 on the runner.
 
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ci.yml --ref <branch>`). On pull requests and
+pushes to `main` they are skipped.
+
 See the top-level [`CICD.md`](../CICD.md) for the quick reference; this document
 covers the details and how Sortomat keeps in step with its sibling apps.
 
