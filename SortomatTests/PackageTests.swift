@@ -11,9 +11,12 @@ final class PackageTests: XCTestCase {
         dir = fm.temporaryDirectory.appendingPathComponent("sortomat-package-\(UUID().uuidString)")
         try fm.createDirectory(at: dir.appendingPathComponent("watch"), withIntermediateDirectories: true)
         try fm.createDirectory(at: dir.appendingPathComponent("target"), withIntermediateDirectories: true)
+        // Undoing writes to the journal, which must not be the developer's own.
+        setenv("SORTOMAT_CONFIG_DIR", dir.path, 1)
     }
 
     override func tearDownWithError() throws {
+        unsetenv("SORTOMAT_CONFIG_DIR")
         try? fm.removeItem(at: dir)
     }
 
@@ -95,6 +98,40 @@ final class PackageTests: XCTestCase {
         let outcome = try Mover.place(source: source, destination: existing, copy: false)
         XCTAssertTrue(fm.fileExists(atPath: target.appendingPathComponent("Draft (2).rtfd").path),
                       "a different bundle must land beside the existing one, got \(outcome)")
+    }
+
+    /// A copied package can be taken back like a copied file. Undo compares the
+    /// copy with the original first, and used to ask for a digest that only
+    /// plain files have, so every copied package counted as edited.
+    func testUndoRemovesTheCopyOfAPackage() throws {
+        let source = try plantPackage(named: "Draft.rtfd")
+        let copy = dir.appendingPathComponent("target/Draft.rtfd")
+        _ = try Mover.place(source: source, destination: copy, copy: true)
+        XCTAssertTrue(fm.fileExists(atPath: copy.appendingPathComponent("TXT.rtf").path))
+
+        try Journal.undo(JournalEntry(ruleID: UUID(), ruleName: "R", sourcePath: source.path,
+                                      destinationPath: copy.path, wasCopy: true, reason: "r"))
+        XCTAssertFalse(fm.fileExists(atPath: copy.path), "the copy is taken back")
+        XCTAssertTrue(fm.fileExists(atPath: source.appendingPathComponent("TXT.rtf").path),
+                      "the original stays, contents included")
+    }
+
+    /// The other half of the promise: an edit anywhere inside the copy keeps it.
+    func testUndoKeepsACopiedPackageThatWasEdited() throws {
+        let source = try plantPackage(named: "Draft.rtfd")
+        let copy = dir.appendingPathComponent("target/Draft.rtfd")
+        _ = try Mover.place(source: source, destination: copy, copy: true)
+        try "a note".write(to: copy.appendingPathComponent("notes.txt"),
+                           atomically: true, encoding: .utf8)
+
+        XCTAssertThrowsError(try Journal.undo(
+            JournalEntry(ruleID: UUID(), ruleName: "R", sourcePath: source.path,
+                         destinationPath: copy.path, wasCopy: true, reason: "r"))) { error in
+            guard case Journal.UndoError.destinationModified = error else {
+                return XCTFail("expected destinationModified, got \(error)")
+            }
+        }
+        XCTAssertTrue(fm.fileExists(atPath: copy.appendingPathComponent("notes.txt").path))
     }
 
     /// Two bundles whose only difference is their folder layout used to hash
