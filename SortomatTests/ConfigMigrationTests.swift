@@ -48,7 +48,9 @@ final class ConfigMigrationTests: XCTestCase {
 
     func testEmptyObjectDecodesToDefaults() throws {
         let config = try JSONDecoder().decode(Config.self, from: Data("{}".utf8))
-        XCTAssertEqual(config, Config())
+        // A new config takes its currency from the region. A stored one without
+        // the field stays in dollars, wherever the test runs.
+        XCTAssertEqual(config, Config(currencyCode: "USD"))
     }
 
     func testRoundTrip() throws {
