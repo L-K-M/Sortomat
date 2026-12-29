@@ -438,7 +438,8 @@ public enum L10n {
         "headless.usage": """
         Usage: Sortomat <command>
 
-          scan-once   Sort every enabled rule once, then exit (1 on any error).
+          scan-once   Sort every enabled rule once, then exit (1 on any error,
+                      3 while Sortomat is paused).
           preview     Print what scan-once would do, without touching files.
           undo        Reverse the most recent batch of moves.
           version     Print the version and exit.
@@ -448,6 +449,7 @@ public enum L10n {
         SORTOMAT_API_KEY overrides the Keychain key; SORTOMAT_CONFIG_DIR the config folder.
         """,
         "headless.version": "Sortomat %@ (%@)",
+        "headless.paused": "Sortomat is paused, so nothing was sorted. Resume it from the menu bar.",
         "process.locked": "Another Sortomat process is using this configuration — not running, to avoid clobbering its records.",
         "process.lockWarning": "Warning: another Sortomat process holds this configuration; concurrent runs may conflict.",
 
@@ -915,7 +917,8 @@ public enum L10n {
         "headless.usage": """
         Verwendung: Sortomat <Befehl>
 
-          scan-once   Alle aktiven Regeln einmal ausführen, dann beenden (1 bei Fehlern).
+          scan-once   Alle aktiven Regeln einmal ausführen, dann beenden (1 bei
+                      Fehlern, 3 solange Sortomat pausiert ist).
           preview     Ausgeben, was scan-once tun würde, ohne Dateien anzufassen.
           undo        Den letzten Stapel Verschiebungen rückgängig machen.
           version     Version ausgeben und beenden.
@@ -925,6 +928,7 @@ public enum L10n {
         SORTOMAT_API_KEY übersteuert den Schlüsselbund-Key; SORTOMAT_CONFIG_DIR den Konfigurationsordner.
         """,
         "headless.version": "Sortomat %@ (%@)",
+        "headless.paused": "Sortomat ist pausiert, es wurde nichts sortiert. Fortsetzen lässt es sich in der Menüleiste.",
         "process.locked": "Ein anderer Sortomat-Prozess verwendet diese Konfiguration – Abbruch, um dessen Aufzeichnungen nicht zu überschreiben.",
         "process.lockWarning": "Warnung: Ein anderer Sortomat-Prozess hält diese Konfiguration; gleichzeitige Läufe können kollidieren.",
 

@@ -7,6 +7,12 @@ struct TokenUsage: Equatable {
     static func + (lhs: TokenUsage, rhs: TokenUsage) -> TokenUsage {
         TokenUsage(input: lhs.input + rhs.input, output: lhs.output + rhs.output)
     }
+
+    /// Estimated cost at the prices in the settings.
+    func cost(at config: Config) -> Double {
+        Double(input) / 1_000_000 * config.inputPricePerMTok
+            + Double(output) / 1_000_000 * config.outputPricePerMTok
+    }
 }
 
 struct ClassificationResult {

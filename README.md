@@ -144,6 +144,10 @@ SORTOMAT_API_KEY=… /Applications/Sortomat.app/Contents/MacOS/Sortomat scan-onc
 `scan-once` processes all enabled rules and exits (exit code 1 on error) —
 useful for launchd jobs. `SORTOMAT_CONFIG_DIR` overrides the config directory.
 
+A pause and the monthly limit set in the app apply here too. While Sortomat is
+paused, `scan-once` sorts nothing and exits with code 3; `preview` still works.
+Model calls made on the command line count towards the month.
+
 ## Privacy
 
 A file's name, metadata and (unless a rule is metadata-only) a text excerpt (up

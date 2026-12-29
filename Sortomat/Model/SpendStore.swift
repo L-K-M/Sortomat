@@ -30,6 +30,15 @@ struct SpendStore: Codable, Equatable {
         return stored
     }
 
+    /// Add what one rule used. A run that crosses into a new month starts that
+    /// month at zero instead of billing it for the old one.
+    mutating func add(_ more: TokenUsage, now: Date = Date()) {
+        let current = Self.monthKey(for: now)
+        if month != current { self = SpendStore(month: current, input: 0, output: 0) }
+        input += more.input
+        output += more.output
+    }
+
     func save(to url: URL = ConfigStore.spendFile) {
         ConfigStore.ensureDirectory()
         if let data = try? JSONEncoder().encode(self) {

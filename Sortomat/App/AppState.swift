@@ -85,10 +85,7 @@ final class AppState: ObservableObject {
 
     var enabledRuleCount: Int { config.rules.filter(\.enabled).count }
 
-    var estimatedSpend: Double {
-        Double(usage.input) / 1_000_000 * config.inputPricePerMTok
-            + Double(usage.output) / 1_000_000 * config.outputPricePerMTok
-    }
+    var estimatedSpend: Double { usage.cost(at: config) }
 
     var estimatedSpendString: String {
         Self.money(estimatedSpend, code: config.currencyCode)
