@@ -65,9 +65,10 @@ enum KindResolver {
     /// — and the extension table covers every one of them regardless.
     static let appDeclared = ["com.amazon.mobi8-ebook", "com.amazon.mobipocket-ebook", "public.fb2"]
 
-    /// The legacy table, kept verbatim so a migrated rule behaves exactly as
-    /// it did, and used as the fallback whenever Launch Services knows nothing
-    /// (an unindexed volume, an unknown extension).
+    /// The fallback whenever Launch Services knows nothing (an unindexed
+    /// volume, an unknown extension). It started as the old engine's table and
+    /// has grown since, so a migrated rule asks the original,
+    /// `DeterministicEngine.kindExtensions`.
     static let extensionTable: [Kind: Set<String>] = [
         .image: ["png", "jpg", "jpeg", "heic", "heif", "gif", "tiff", "tif", "bmp", "webp",
                  "svg", "avif", "jxl", "dng", "raw", "cr2", "nef", "arw", "psd", "orf", "rw2"],

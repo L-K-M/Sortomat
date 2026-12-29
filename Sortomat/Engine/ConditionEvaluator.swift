@@ -18,7 +18,7 @@ enum ConditionEvaluator {
 
     static func evaluate(_ test: ConditionTest, facts: FileFacts,
                          now: Date, calendar: Calendar) -> TestResult {
-        let lookup = facts.lookup(test.attribute)
+        let lookup = lookup(test, in: facts)
         let caseSensitive = test.caseSensitivity == .sensitive
 
         // Emptiness is the one question a missing fact can still answer.
@@ -72,6 +72,24 @@ enum ConditionEvaluator {
         case .kind(let kind):
             return kinds(test, subject: kind, actual: actual)
         }
+    }
+
+    /// What the file has to say about the tested attribute.
+    ///
+    /// A `kind` test from a pre-rule asks the old engine's table and nothing
+    /// else. Launch Services answers differently: `public.html` conforms to
+    /// `public.text`, so a "text" rule began to file web pages it had always
+    /// left alone. `KindResolver.extensionTable` is no substitute either. It
+    /// lists spreadsheets and presentations under kinds of their own, where
+    /// "document" covers both here, and the rule editor offers no other kind
+    /// for them. A kind the old engine never had is looked up as usual.
+    private static func lookup(_ test: ConditionTest, in facts: FileFacts) -> FactLookup {
+        let table = DeterministicEngine.kindExtensions
+        guard test.attribute == .kind, test.kindSource == .extensionTable,
+              ValueCoercion.strings(test.value).allSatisfy({ table[$0.lowercased()] != nil })
+        else { return facts.lookup(test.attribute) }
+        return DeterministicEngine.kind(forExtension: facts.ext).map { .available(.kind($0)) }
+            ?? .unavailable
     }
 
     // MARK: - Per-type operators

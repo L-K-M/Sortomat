@@ -1180,6 +1180,60 @@ final class LegacyMigrationTests: XCTestCase {
         XCTAssertEqual(test.kindSource, .extensionTable)
     }
 
+    /// Both engines, asked about the same real files. Launch Services only
+    /// knows a file that exists, so a stub would miss what went wrong here:
+    /// `public.html` conforms to `public.text`, and a carried-over "text" rule
+    /// started filing web pages it had always left alone.
+    func testAMigratedKindRuleClaimsWhatTheOldEngineClaimed() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("sortomat-kinds-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let extensions = Set(DeterministicEngine.kindExtensions.values.joined())
+            .union(KindResolver.extensionTable.values.joined())
+            .union(["html", "plist", "m4b", "heics", "PNG", ""])
+        // The PNG signature, for the file without an extension: sniffing it is
+        // new, and must not reach a rule from before.
+        let header = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+        let files = try extensions.sorted().map { ext -> FileFacts in
+            let url = dir.appendingPathComponent(ext.isEmpty ? "plain" : "file-\(ext).\(ext)")
+            try header.write(to: url)
+            return FileFacts(url: url, watchRoot: dir, source: LiveFactSource(url: url))
+        }
+
+        var differences: [String] = []
+        for kind in DeterministicEngine.kindExtensions.keys.sorted() {
+            let preRule = PreRule(match: .kind, pattern: kind, action: .skip)
+            guard case .test(let test) = try legacyRule([preRule]).steps[0].when.items[0] else {
+                return XCTFail("expected one test")
+            }
+            for facts in files {
+                let before = DeterministicEngine.matches(preRule, file: facts.url, now: Date())
+                let after = ConditionEvaluator.evaluate(
+                    test, facts: facts, now: Date(), calendar: .current).verdict == .pass
+                if before != after {
+                    differences.append("\(kind) \(before ? "lost" : "gained") \(facts.name)")
+                }
+            }
+        }
+        XCTAssertEqual(differences, [], "a rule nobody touched changed what it claims")
+    }
+
+    /// The editor lists eight kinds, but its field takes any word, and the
+    /// newer kinds have worked in it since 1.0.0.
+    func testAKindTheOldEngineNeverHadIsLookedUpAsUsual() throws {
+        let rule = try legacyRule([PreRule(match: .kind, pattern: "spreadsheet", action: .skip)])
+        guard case .test(let test) = rule.steps[0].when.items[0] else {
+            return XCTFail("expected one test")
+        }
+        let facts = FileFacts(url: URL(fileURLWithPath: "/w/budget.xlsx"),
+                              watchRoot: URL(fileURLWithPath: "/w"),
+                              source: StubFactSource(resolvedKind: .spreadsheet))
+        XCTAssertEqual(ConditionEvaluator.evaluate(test, facts: facts, now: Date(),
+                                                   calendar: .current).verdict, .pass)
+    }
+
     func testAnUnparsableDayCountStillNeverMatches() throws {
         let rule = try legacyRule([PreRule(match: .olderThanDays, pattern: "soon", action: .skip)])
         XCTAssertEqual(rule.steps[0].when.mode, .any)
