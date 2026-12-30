@@ -76,9 +76,10 @@ enum HeadlessRunner {
         exit(await pass(config: config, apiKey: Keychain.apiKey() ?? "", apply: apply).rawValue)
     }
 
-    /// One pass over every enabled rule, under the same brakes as a pass in
-    /// the app. Apart from `scanOnce` so a test can call it: that one ends the
-    /// process.
+    /// One pass over every enabled rule. The pause and the monthly limit hold
+    /// it as they hold a pass in the app. Battery and Low Power Mode don't: a
+    /// run started by hand should work there too. Apart from `scanOnce` so a
+    /// test can call it: that one ends the process.
     static func pass(config: Config, apiKey: String, apply: Bool) async -> Outcome {
         // The pause is an emergency brake, stored in the config so that it
         // outlives the app. Without this check, quitting the paused app was
