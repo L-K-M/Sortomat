@@ -1234,6 +1234,33 @@ final class LegacyMigrationTests: XCTestCase {
                                                    calendar: .current).verdict, .pass)
     }
 
+    /// A carried-over rule can be edited. Its old kinds must keep their meaning
+    /// when the test is turned around, or when a newer kind joins the list.
+    func testAnEditedKindRuleKeepsTheOldMeaningOfItsKinds() {
+        func passes(_ op: Operator, _ value: ConditionValue, _ ext: String, found: Kind?) -> Bool {
+            let name = ext.isEmpty ? "plain" : "file." + ext
+            let facts = FileFacts(url: URL(fileURLWithPath: "/w/" + name), watchRoot: URL(fileURLWithPath: "/w"),
+                                  source: StubFactSource(resolvedKind: found))
+            let test = ConditionTest(attribute: .kind, op: op, value: value, kindSource: .extensionTable)
+            return ConditionEvaluator.evaluate(test, facts: facts, now: Date(), calendar: .current).verdict == .pass
+        }
+
+        XCTAssertTrue(passes(.isNot, .text("image"), "html", found: .text))
+        XCTAssertTrue(passes(.isNot, .text("image"), "", found: nil))
+        XCTAssertFalse(passes(.isNot, .text("image"), "png", found: .image))
+
+        let both = ConditionValue.list(["text", "spreadsheet"])
+        XCTAssertTrue(passes(.isIn, both, "txt", found: .text))
+        XCTAssertTrue(passes(.isIn, both, "xlsx", found: .spreadsheet))
+        XCTAssertFalse(passes(.isIn, both, "html", found: .text), "a web page was never text")
+        XCTAssertTrue(passes(.notIn, both, "html", found: .text))
+
+        XCTAssertTrue(passes(.equals, .text("text "), "txt", found: .text))
+        XCTAssertFalse(passes(.equals, .text("text "), "html", found: .text))
+        XCTAssertFalse(passes(.equals, .text(""), "html", found: .text), "nothing was asked for")
+        XCTAssertTrue(passes(.isIn, .list(["", "code"]), "swift", found: .code), "an empty entry changes nothing")
+    }
+
     func testAnUnparsableDayCountStillNeverMatches() throws {
         let rule = try legacyRule([PreRule(match: .olderThanDays, pattern: "soon", action: .skip)])
         XCTAssertEqual(rule.steps[0].when.mode, .any)
