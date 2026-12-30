@@ -87,6 +87,40 @@ final class LLMRetryTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.requestCount, 1)
     }
 
+    /// The provider charges for these as well. A model that spends its whole
+    /// answer on thinking fails for every file, and without the tokens of those
+    /// answers the monthly limit would never hold it.
+    func testAnswersThatCannotBeUsedCountTowardsWhatWasSpent() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("sortomat-paid-\(UUID().uuidString)")
+        let watch = dir.appendingPathComponent("watch"), target = dir.appendingPathComponent("target")
+        for folder in [watch, target] { try fm.createDirectory(at: folder, withIntermediateDirectories: true) }
+        for name in ["a.txt", "b.txt"] {
+            let file = watch.appendingPathComponent(name)
+            try name.write(to: file, atomically: true, encoding: .utf8)
+            try fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: file.path)
+        }
+        setenv("SORTOMAT_CONFIG_DIR", dir.path, 1)
+        URLProtocol.registerClass(StubURLProtocol.self)
+        defer {
+            URLProtocol.unregisterClass(StubURLProtocol.self)
+            unsetenv("SORTOMAT_CONFIG_DIR")
+            try? fm.removeItem(at: dir)
+        }
+        StubURLProtocol.reset([
+            (200, #"{"choices":[{"message":{"content":""}}],"usage":{"prompt_tokens":100,"completion_tokens":700}}"#),
+            (200, #"{"choices":[{"message":{"content":"{\"action\":\"move\",\"folder\":\"../../elsewhere\",\"filename\":\"b.txt\"}"}}],"usage":{"prompt_tokens":90,"completion_tokens":20}}"#),
+        ])
+
+        let rule = Rule(name: "R", watchPath: watch.path, targetPath: target.path)
+        let result = await Pipeline(ledger: Ledger(url: dir.appendingPathComponent("ledger.json")))
+            .scan(rule: rule, config: Config(rules: [rule], apiBase: "https://llm.test"), apiKey: "k")
+
+        XCTAssertEqual(StubURLProtocol.requestCount, 2)
+        XCTAssertEqual(result.entries.map(\.ok), [false, false], "\(result.entries.map(\.message))")
+        XCTAssertEqual(result.usage, TokenUsage(input: 190, output: 720))
+    }
+
     func testServerErrorsGiveUpAfterFourAttempts() async throws {
         StubURLProtocol.reset([(503, ""), (503, ""), (503, ""), (503, "")])
         do {

@@ -28,6 +28,15 @@ enum LLMError: LocalizedError {
     }
 }
 
+/// A failure after the model had answered. The answer costs the same whether or
+/// not it can be used, so its tokens travel with the error.
+struct PaidFailure: LocalizedError {
+    let usage: TokenUsage
+    let cause: Error
+
+    var errorDescription: String? { cause.localizedDescription }
+}
+
 /// A provider-agnostic client for any OpenAI-compatible `chat/completions`
 /// endpoint: Mistral, OpenAI, or a local server (Ollama, LM Studio). The base
 /// URL, model and whether a key is required all come from config, so switching
@@ -140,14 +149,19 @@ struct LLMClient {
                 let (data, response) = try await session.data(for: request)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                 if status == 200 {
-                    return try Self.parse(data) // parse failures are terminal, not retried
+                    do {
+                        return try Self.parse(data) // parse failures are terminal, not retried
+                    } catch {
+                        let usage = Self.usage(in: data)
+                        throw usage == TokenUsage() ? error : PaidFailure(usage: usage, cause: error)
+                    }
                 }
                 let body = String(data: data, encoding: .utf8) ?? ""
                 lastError = LLMError.http(status, body)
                 // Retry only genuinely transient statuses; a 400/401/403 will
                 // fail identically every time and must surface immediately.
                 retryable = [429, 500, 502, 503, 504].contains(status)
-            } catch let error as LLMError {
+            } catch let error where error is LLMError || error is PaidFailure {
                 throw error // bad response body — retrying won't change it
             } catch {
                 lastError = error // network hiccup: retry
@@ -174,6 +188,14 @@ struct LLMClient {
         return base.appendingPathComponent("v1/chat/completions")
     }
 
+    /// The tokens an answer cost, or zero if it doesn't say.
+    private static func usage(in data: Data) -> TokenUsage {
+        let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let usage = root?["usage"] as? [String: Any]
+        return TokenUsage(input: usage?["prompt_tokens"] as? Int ?? 0,
+                          output: usage?["completion_tokens"] as? Int ?? 0)
+    }
+
     static func parse(_ data: Data) throws -> ClassificationResult {
         let object: Any
         do {
@@ -192,12 +214,6 @@ struct LLMClient {
         else {
             throw LLMError.badResponse("choices/message/content missing")
         }
-        var usage = TokenUsage()
-        if let u = root["usage"] as? [String: Any] {
-            usage.input = (u["prompt_tokens"] as? Int) ?? 0
-            usage.output = (u["completion_tokens"] as? Int) ?? 0
-        }
-
         content = content.trimmingCharacters(in: .whitespacesAndNewlines)
         if content.hasPrefix("```") {
             content = content.replacingOccurrences(
@@ -206,7 +222,7 @@ struct LLMClient {
         }
         do {
             let classification = try JSONDecoder().decode(Classification.self, from: Data(content.utf8))
-            return ClassificationResult(classification: classification, usage: usage)
+            return ClassificationResult(classification: classification, usage: usage(in: data))
         } catch {
             throw LLMError.badResponse(String(content.prefix(200)))
         }
