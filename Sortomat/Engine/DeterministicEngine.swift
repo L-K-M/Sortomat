@@ -24,6 +24,12 @@ enum DeterministicEngine {
                      "odp", "rtfd"],
     ]
 
+    /// The kind this engine files an extension under. No extension is listed
+    /// twice, so there is one answer or none.
+    static func kind(forExtension ext: String) -> Kind? {
+        kindExtensions.first { $0.value.contains(ext.lowercased()) }.map { Kind($0.key) }
+    }
+
     static func evaluate(rule: Rule, file: URL, now: Date = Date()) -> Decision {
         for preRule in rule.preRules where matches(preRule, file: file, now: now) {
             switch preRule.action {

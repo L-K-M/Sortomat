@@ -18,7 +18,7 @@ enum ConditionEvaluator {
 
     static func evaluate(_ test: ConditionTest, facts: FileFacts,
                          now: Date, calendar: Calendar) -> TestResult {
-        let lookup = facts.lookup(test.attribute)
+        let lookup = lookup(test, in: facts)
         let caseSensitive = test.caseSensitivity == .sensitive
 
         // Emptiness is the one question a missing fact can still answer.
@@ -72,6 +72,33 @@ enum ConditionEvaluator {
         case .kind(let kind):
             return kinds(test, subject: kind, actual: actual)
         }
+    }
+
+    /// What the file has to say about the tested attribute.
+    ///
+    /// A `kind` test from a pre-rule asks the old engine's table and nothing
+    /// else. Launch Services answers differently: `public.html` conforms to
+    /// `public.text`, so a "text" rule began to file web pages it had always
+    /// left alone. `KindResolver.extensionTable` is no substitute either. It
+    /// lists spreadsheets and presentations under kinds of their own, where
+    /// "document" covers both here, and the rule editor offers no other kind
+    /// for them. A kind the old engine never had is looked up as usual, and
+    /// the old names keep their meaning beside it.
+    private static func lookup(_ test: ConditionTest, in facts: FileFacts) -> FactLookup {
+        guard test.attribute == .kind, test.kindSource == .extensionTable else {
+            return facts.lookup(test.attribute)
+        }
+        let table = DeterministicEngine.kindExtensions
+        let expected = kindNames(test).filter { !$0.isEmpty }
+        // An extension outside the table is an answer too: the file is none of
+        // the old kinds, which is what "is not" asks.
+        let old = DeterministicEngine.kind(forExtension: facts.ext) ?? Kind("")
+        if expected.contains(old.rawValue) || expected.allSatisfy({ table[$0] != nil }) {
+            return .available(.kind(old))
+        }
+        let found = facts.lookup(.kind)
+        guard case .available(.kind(let kind)) = found, table[kind.rawValue] != nil else { return found }
+        return .available(.kind(old))
     }
 
     // MARK: - Per-type operators
@@ -254,10 +281,15 @@ enum ConditionEvaluator {
         }
     }
 
+    private static func kindNames(_ test: ConditionTest) -> [String] {
+        ValueCoercion.strings(test.value).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+    }
+
     private static func kinds(_ test: ConditionTest, subject: Kind, actual: String?) -> TestResult {
-        let expected = ValueCoercion.strings(test.value).map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
+        let expected = kindNames(test)
         guard !expected.isEmpty else { return TestResult(.invalidValue, actual: actual) }
-        let hit = expected.contains(subject.rawValue.lowercased())
+        // A file of no kind matches no name, and an empty field is no exception.
+        let hit = !subject.rawValue.isEmpty && expected.contains(subject.rawValue.lowercased())
         switch test.op {
         case .equals, .eq, .isIn, .contains: return TestResult(hit ? .pass : .fail, actual: actual)
         case .isNot, .ne, .notIn, .notContains: return TestResult(hit ? .fail : .pass, actual: actual)
