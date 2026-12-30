@@ -259,6 +259,8 @@ actor Pipeline {
             // only LLMError and URLError let those files cost money for free.
             // Over-counting is the safe direction for a spend cap.
             if !(error is CancellationError) { outcome.usedLLM = true }
+            // And what the unusable answer cost, for the total of the month.
+            if let paid = error as? PaidFailure { outcome.usage = paid.usage }
             outcome.entry = ActivityEntry(
                 ok: false,
                 message: L10n.t("activity.error", rule.name, file.lastPathComponent, error.localizedDescription)
@@ -378,13 +380,18 @@ actor Pipeline {
             rulePrompt: rule.prompt, taxonomy: rule.taxonomy, fileDescription: description
         )
         let c = result.classification
-        let routed = try route(c, file: file, rule: rule, target: target,
-                               ext: ext, usage: result.usage, usedLLM: true)
-        // The model is a *binding* action: its answer fills {model.*} and the
-        // actions after it decide what to do with them. A rule whose askModel
-        // is the last action behaves exactly as before.
-        let decided = try resumedPlan(resumeToken, classification: c, decided: routed,
+        let decided: DecideResult
+        do {
+            let routed = try route(c, file: file, rule: rule, target: target,
+                                   ext: ext, usage: result.usage, usedLLM: true)
+            // The model is a *binding* action: its answer fills {model.*} and the
+            // actions after it decide what to do with them. A rule whose askModel
+            // is the last action behaves exactly as before.
+            decided = try resumedPlan(resumeToken, classification: c, decided: routed,
                                       file: file, rule: rule, target: target, ext: ext)
+        } catch {
+            throw PaidFailure(usage: result.usage, cause: error)
+        }
 
         // Remember the verdict for these exact bytes — a re-download or a
         // renamed copy never pays again. Only answers that routed cleanly are
