@@ -164,6 +164,21 @@ final class PackageTests: XCTestCase {
         XCTAssertNotEqual(Mover.treeDigest(of: a), Mover.treeDigest(of: b))
     }
 
+    /// Undo deletes a copy because its digest matches, so a folder that can't
+    /// be opened has to count as "unknown", not as empty.
+    func testTreeDigestIsNilWhenAFolderCannotBeRead() throws {
+        let package = try plantPackage(named: "Draft.rtfd")
+        let attachments = package.appendingPathComponent("Attachments")
+        try fm.createDirectory(at: attachments, withIntermediateDirectories: true)
+        XCTAssertNotNil(Mover.treeDigest(of: package))
+
+        for locked in [attachments, package] {
+            try fm.setAttributes([.posixPermissions: 0], ofItemAtPath: locked.path)
+            defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: locked.path) }
+            XCTAssertNil(Mover.treeDigest(of: package), locked.lastPathComponent)
+        }
+    }
+
     func testTreeDigestCoversEveryFileInAPackage() throws {
         let a = try plantPackage(named: "A.rtfd")
         let b = try plantPackage(named: "B.rtfd")
