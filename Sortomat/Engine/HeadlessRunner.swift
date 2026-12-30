@@ -11,6 +11,15 @@ enum HeadlessRunner {
         case version
     }
 
+    /// How a run ended; the raw value is the exit code.
+    enum Outcome: Int32 {
+        case clean = 0
+        case failed = 1
+        /// Nothing was tried, on purpose: another process owns the records, or
+        /// Sortomat is paused.
+        case held = 3
+    }
+
     /// Held for the whole run (a static so ARC can't release it early); the
     /// process exit releases it.
     private static var lock: ProcessLock?
@@ -48,7 +57,7 @@ enum HeadlessRunner {
         lock = ProcessLock.acquire()
         if lock == nil {
             FileHandle.standardError.write(Data((L10n.t("process.locked") + "\n").utf8))
-            exit(3)
+            exit(Outcome.held.rawValue)
         }
         switch command {
         case .scanOnce:
@@ -64,7 +73,22 @@ enum HeadlessRunner {
 
     private static func scanOnce(apply: Bool) async -> Never {
         let config = ConfigStore.load()
-        let apiKey = Keychain.apiKey() ?? ""
+        exit(await pass(config: config, apiKey: Keychain.apiKey() ?? "", apply: apply).rawValue)
+    }
+
+    /// One pass over every enabled rule. The pause and the monthly limit hold
+    /// it as they hold a pass in the app. Battery and Low Power Mode don't: a
+    /// run started by hand should work there too. Apart from `scanOnce` so a
+    /// test can call it: that one ends the process.
+    static func pass(config: Config, apiKey: String, apply: Bool) async -> Outcome {
+        // The pause is an emergency brake, stored in the config so that it
+        // outlives the app. Without this check, quitting the paused app was
+        // what let a scheduled job run the misfiling rule again. A preview
+        // moves nothing and stays available, as it does in the app.
+        if apply && config.paused {
+            FileHandle.standardError.write(Data((L10n.t("headless.paused") + "\n").utf8))
+            return .held
+        }
         if config.providerRequiresKey && apiKey.isEmpty {
             // Not fatal anymore: deterministic pre-rules still run without a
             // key; files that need the model are deferred and reported per rule.
@@ -74,23 +98,30 @@ enum HeadlessRunner {
         }
 
         let pipeline = Pipeline()
-        var hadError = false
+        var outcome = Outcome.clean
+        var spend = SpendStore.load()
         // One pass is one undoable batch, exactly as in the GUI — without a
         // shared id `Sortomat undo` reversed only the last rule's moves.
         let batchID = UUID()
         for rule in config.rules.inExecutionOrder() {
+            // Asked again for every rule: a limit reached by one stops the next.
+            let withinBudget = AppState.withinBudget(spend: spend.usage.cost(at: config),
+                                                     ceiling: config.monthlyBudget)
             let result = await pipeline.scan(
                 rule: rule, config: config, apiKey: apiKey, forcePreview: !apply,
-                batchID: batchID
+                batchID: batchID, modelAllowed: withinBudget
             )
+            // Saved for every rule: a run that is killed has spent it anyway.
+            spend.add(result.usage)
+            spend.save()
             for entry in result.entries {
                 print((entry.ok ? "OK   " : "ERR  ") + entry.message)
                 ConfigStore.appendLog(entry.message)
-                if !entry.ok { hadError = true }
+                if !entry.ok { outcome = .failed }
             }
         }
         await pipeline.persist()
-        exit(hadError ? 1 : 0)
+        return outcome
     }
 
     private static func undoLast() -> Never {
