@@ -156,9 +156,13 @@ enum Journal {
             // Full-content digests: the default 4 MiB prefix would miss an
             // edit past the prefix of a large copy — the same bounded-digest
             // trap the cross-volume verifier fell into (B2/R1).
+            // `treeDigest`, because a document package is a folder, and
+            // `ContentHash` answers nil for one: the copy of every `.pages` or
+            // `.rtfd` counted as edited and could never be taken back. For a
+            // plain file it is the same digest.
             guard fm.fileExists(atPath: entry.sourcePath),
-                  let sourceDigest = ContentHash.digest(of: entry.source, limit: .max),
-                  let copyDigest = ContentHash.digest(of: entry.destination, limit: .max),
+                  let sourceDigest = Mover.treeDigest(of: entry.source),
+                  let copyDigest = Mover.treeDigest(of: entry.destination),
                   sourceDigest == copyDigest
             else {
                 throw UndoError.destinationModified(entry.destinationPath)

@@ -115,8 +115,14 @@ enum Mover {
         guard fm.fileExists(atPath: root.path, isDirectory: &isDirectory) else { return nil }
         if !isDirectory.boolValue { return ContentHash.digest(of: root, limit: .max) }
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey]
+        // Without a handler, a folder that can't be opened is left out in
+        // silence, and two packages count as the same with nobody having read
+        // them. A box for the reason given in `LiveFactSource.packageBytes`.
+        final class Walk { var failed = false }
+        let walk = Walk()
         guard let enumerator = fm.enumerator(
-            at: root, includingPropertiesForKeys: Array(keys), options: []
+            at: root, includingPropertiesForKeys: Array(keys), options: [],
+            errorHandler: { _, _ in walk.failed = true; return false }
         ) else { return nil }
         let base = root.standardizedFileURL.path
         var lines: [String] = []
@@ -137,6 +143,7 @@ enum Mover {
                 return nil
             }
         }
+        guard !walk.failed else { return nil }
         lines.sort()
         return ContentHash.digest(ofString: lines.joined(separator: "\n"))
     }
